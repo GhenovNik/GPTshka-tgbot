@@ -1,42 +1,45 @@
-import { Configuration, OpenAIApi } from "openai";
+import OpenAI from "openai";
 import config from "config";
 import { createReadStream } from "fs";
 
-class OpenAI {
+class OpenAIClient {
   roles = {
     ASSISTANT: "assistant",
     USER: "user",
     SYSTEM: "system",
   };
+
   constructor(apiKey) {
-    const configuration = new Configuration({
+    this.openai = new OpenAI({
       apiKey,
     });
-    this.openai = new OpenAIApi(configuration);
   }
 
   async chat(messages) {
     try {
-      const response = await this.openai.createChatCompletion({
+      const response = await this.openai.chat.completions.create({
         model: "gpt-3.5-turbo",
         messages,
       });
-      return response.data.choices[0].message;
+      return response.choices[0].message;
     } catch (e) {
       console.log(`Error while chat`, e.message);
+      throw e;
     }
   }
+
   async transcription(filepath) {
     try {
-      const response = await this.openai.createTranscription(
-        createReadStream(filepath),
-        "whisper-1"
-      );
-      return response.data.text;
+      const response = await this.openai.audio.transcriptions.create({
+        file: createReadStream(filepath),
+        model: "whisper-1",
+      });
+      return response.text;
     } catch (e) {
       console.log(`Error while transcription`, e.message);
+      throw e;
     }
   }
 }
 
-export const openai = new OpenAI(config.get("OPENAI_KEY"));
+export const openai = new OpenAIClient(config.get("OPENAI_KEY"));

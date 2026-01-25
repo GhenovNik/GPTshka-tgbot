@@ -2,3 +2,7 @@
 node_modules
 config/default.json
 config/production.json
+config/local.json
+.env
+voices/*.mp3
+voices/*.ogg
