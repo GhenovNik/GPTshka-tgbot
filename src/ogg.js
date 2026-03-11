@@ -4,7 +4,7 @@ import { createWriteStream } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import axios from "axios";
-import {removeFile} from './utils.js';
+import { removeFile } from "./utils.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -14,40 +14,44 @@ class OggConverter {
   }
 
   toMp3(input, output) {
-    try {
-      const outputPath = resolve(dirname(input), `${output}.mp3`);
-      return new Promise((resolve, reject) => {
-        ffmpeg(input)
-          .inputOptions("-t 30")
-          .output(outputPath)
-          .on("end", () => {
-            removeFile(input)
-            resolve(outputPath);
-          })
-          .on("error", (err) => reject(err.message))
-          .run();
-      });
-    } catch (e) {
-      console.log(`Error while converting ogg to mp3`, e.message);
-    }
+    const outputPath = resolve(dirname(input), `${output}.mp3`);
+    return new Promise((resolve, reject) => {
+      ffmpeg(input)
+        .inputOptions("-t 30")
+        .output(outputPath)
+        .on("end", () => {
+          removeFile(input);
+          resolve(outputPath);
+        })
+        .on("error", async (err) => {
+          await removeFile(input);
+          reject(new Error(`FFmpeg conversion failed: ${err.message}`));
+        })
+        .run();
+    });
   }
 
   async create(url, filename) {
-    try {
-      const oggPath = resolve(__dirname, "../voices", `${filename}.ogg`);
-      const response = await axios({
-        method: "get",
-        url,
-        responseType: "stream",
+    const oggPath = resolve(__dirname, "../voices", `${filename}.ogg`);
+    const response = await axios({
+      method: "get",
+      url,
+      responseType: "stream",
+      timeout: 30000,
+    });
+    return new Promise((resolve, reject) => {
+      const stream = createWriteStream(oggPath);
+      response.data.pipe(stream);
+      stream.on("finish", () => resolve(oggPath));
+      stream.on("error", (err) => {
+        removeFile(oggPath);
+        reject(new Error(`Failed to write audio file: ${err.message}`));
       });
-      return new Promise((resolve) => {
-        const stream = createWriteStream(oggPath);
-        response.data.pipe(stream);
-        stream.on("finish", () => resolve(oggPath));
+      response.data.on("error", (err) => {
+        removeFile(oggPath);
+        reject(new Error(`Failed to download audio: ${err.message}`));
       });
-    } catch (e) {
-      console.log(`Error while creating ogg`, e.message);
-    }
+    });
   }
 }
 
